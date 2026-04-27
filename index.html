@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ca">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>Pokémon corporal</title>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/ml5@0.12.2/dist/ml5.min.js"></script>
+</head>
+
+<body>
+    <script>
+
+        let video, poseNet, poses = [];
+
+        let gameState = "start";
+        let score = 0;
+        let timer = 60;
+
+        let pokemons = [];
+
+        let imgPikachu, imgCharmander, imgBulbasaur;
+        let imgEevee, imgRiolu, imgVulpix;
+
+        let audio;
+
+        let stats = {
+            pikachu: 0,
+            charmander: 0,
+            bulbasaur: 0,
+            eevee: 0,
+            riolu: 0,
+            vulpix: 0
+        };
+
+        const button = { x: 640, y: 360, r: 90 };
+
+        function preload() {
+            imgPikachu = loadImage("pikachu.png");
+            imgCharmander = loadImage("Charmander.png");
+            imgBulbasaur = loadImage("Bulbasaur.png");
+            imgEevee = loadImage("Eevee.png");
+            imgRiolu = loadImage("Riolu.png");
+            imgVulpix = loadImage("Vulpix.png");
+        }
+
+        function setup() {
+            createCanvas(1280, 720);
+
+            video = createCapture(VIDEO);
+            video.size(1280, 720);
+            video.hide();
+
+            poseNet = ml5.poseNet(video, { flipHorizontal: true });
+            poseNet.on("pose", results => poses = results);
+
+            audio = new Audio("tessy111-bread-227490 (1).mp3");
+        }
+
+        function draw() {
+            image(video, 0, 0);
+
+            if (gameState === "start") {
+                drawStartButton();
+                checkStart();
+                return;
+            }
+
+            if (gameState === "playing") {
+                updateGame();
+                drawPokemons();
+                drawUI();
+            }
+
+            if (gameState === "gameover") {
+                fill(0);
+                textSize(60);
+                textAlign(CENTER, CENTER);
+                text("Temps!", width / 2, height / 2 - 40);
+                text("Punts: " + score, width / 2, height / 2 + 40);
+
+                textSize(24);
+                let maxPokemon = Object.keys(stats).reduce((a, b) => stats[a] > stats[b] ? a : b);
+                text("Més capturat: " + maxPokemon, width / 2, height / 2 + 100);
+            }
+        }
+
+        
+
+        function drawStartButton() {
+            fill(0, 255, 0);
+            ellipse(button.x, button.y, button.r * 2);
+
+            fill(0);
+            textSize(28);
+            textAlign(CENTER, CENTER);
+            text("INICI", button.x, button.y);
+        }
+
+        function checkStart() {
+            if (poses.length === 0) return;
+
+            let pose = poses[0].pose;
+            let lw = pose.leftWrist;
+            let rw = pose.rightWrist;
+
+            if (!lw || !rw) return;
+
+            let d1 = dist(lw.x, lw.y, button.x, button.y);
+            let d2 = dist(rw.x, rw.y, button.x, button.y);
+
+            if (d1 < button.r + 50 && d2 < button.r + 50) {
+                startGame();
+            }
+        }
+
+        function startGame() {
+            gameState = "playing";
+            score = 0;
+            timer = 60;
+            pokemons = [];
+
+            stats = {
+                pikachu: 0,
+                charmander: 0,
+                bulbasaur: 0,
+                eevee: 0,
+                riolu: 0,
+                vulpix: 0
+            };
+
+            audio.play();
+        }
+
+
+        function updateGame() {
+
+            if (frameCount % 60 === 0) timer--;
+
+            if (timer <= 0) {
+                endGame();
+                return;
+            }
+
+            if (frameCount % 30 === 0) spawnPokemon();
+
+            for (let p of pokemons) {
+                p.y += p.speed;
+            }
+
+            checkCatch();
+        }
+
+        //Pokemons que surten
+
+        function spawnPokemon() {
+
+            let types = [
+                { name: "pikachu", img: imgPikachu, speed: 3, points: 1 },
+                { name: "charmander", img: imgCharmander, speed: 6, points: 7 },
+                { name: "bulbasaur", img: imgBulbasaur, speed: 1, points: 1 },
+                { name: "eevee", img: imgEevee, speed: 6, points: 7 },
+                { name: "riolu", img: imgRiolu, speed: 8, points: 8 },
+                { name: "vulpix", img: imgVulpix, speed: 7, points: 10 }
+            ];
+
+            let t = random(types);
+
+            pokemons.push({
+                x: random(100, width - 100),
+                y: -50,
+                size: 80,
+                img: t.img,
+                speed: t.speed,
+                points: t.points,
+                type: t.name
+            });
+        }
+
+        function drawPokemons() {
+            for (let p of pokemons) {
+                image(p.img, p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+            }
+        }
+
+
+        function checkCatch() {
+            if (poses.length === 0) return;
+
+            let pose = poses[0].pose;
+
+            let points = [
+                pose.leftWrist,
+                pose.rightWrist,
+                pose.leftAnkle,
+                pose.rightAnkle
+            ];
+
+            for (let i = pokemons.length - 1; i >= 0; i--) {
+                let p = pokemons[i];
+
+                for (let pt of points) {
+                    if (!pt) continue;
+
+                    let d = dist(pt.x, pt.y, p.x, p.y);
+
+                    if (d < p.size / 2) {
+                        score += p.points;
+                        stats[p.type]++;
+                        pokemons.splice(i, 1);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // UI
+
+        function drawUI() {
+            fill(255);
+            textAlign(LEFT);
+
+            textSize(24);
+            text("Punts: " + score, 20, 40);
+            text("Temps: " + timer, 20, 70);
+
+            textSize(16);
+            text("Pikachu: " + stats.pikachu, 20, 120);
+            text("Charmander: " + stats.charmander, 20, 140);
+            text("Bulbasaur: " + stats.bulbasaur, 20, 160);
+            text("Eevee: " + stats.eevee, 20, 180);
+            text("Riolu: " + stats.riolu, 20, 200);
+            text("Vulpix: " + stats.vulpix, 20, 220);
+        }
+
+        // fi del joc
+
+        function endGame() {
+            gameState = "gameover";
+
+            audio.pause();
+            audio.currentTime = 0;
+
+            setTimeout(() => {
+                gameState = "start";
+            }, 5000);
+        }
+
+    </script>
+</body>
+
+</html>
